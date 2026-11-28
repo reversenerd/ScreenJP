@@ -2,83 +2,58 @@
 name: Build ScreenJP APK
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - main
-      - master
-
-permissions:
-  contents: read
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Find and extract project ZIP
         run: |
           ZIP_FILE=$(find . -type f -iname "*.zip" -print -quit)
-
           if [ -z "$ZIP_FILE" ]; then
-            echo "Project ZIP not found!"
-            find . -maxdepth 4 -type f
+            echo "No project ZIP found"
             exit 1
           fi
+          mkdir extracted
+          unzip -o "$ZIP_FILE" -d extracted
+          PROJECT_DIR=$(find extracted -name settings.gradle -o -name settings.gradle.kts | head -1 | xargs dirname)
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
 
-          echo "Found: $ZIP_FILE"
-          unzip -q "$ZIP_FILE" -d extracted
-
-      - name: Locate project
-        run: |
-          SETTINGS=$(find extracted -name settings.gradle -o -name settings.gradle.kts | head -1)
-
-          if [ -z "$SETTINGS" ]; then
-            echo "settings.gradle not found!"
-            find extracted -maxdepth 5 -type f
-            exit 1
-          fi
-
-          PROJECT_DIR=$(dirname "$SETTINGS")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Project: $PROJECT_DIR"
-
-      - name: Set up Java 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
-      - name: Set up Android SDK
+      - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Accept Android SDK licenses
+      - name: Accept Android licenses
         run: |
+          mkdir -p "$ANDROID_HOME/licenses"
+          echo "8933bad161af4178b1185d1a37f6c7e" > "$ANDROID_HOME/licenses/android-sdk-license"
+          echo "84831b9409646a918e30573bab4" > "$ANDROID_HOME/licenses/android-sdk-preview-license"
           yes | sdkmanager --licenses || true
 
-      - name: Install Android SDK packages
+      - name: Install Android packages
         run: |
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Build APK
         run: |
           cd "$PROJECT_DIR"
-
-          if [ -f gradlew ]; then
-            chmod +x gradlew
-            ./gradlew assembleDebug
-          else
-            gradle assembleDebug
-          fi
+          gradle assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ScreenJP-APK
           path: "**/build/outputs/apk/debug/*.apk"
-          if-no-files-found: error
-          retention-days: 7
           
