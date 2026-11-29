@@ -25,35 +25,42 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: true
+
+      - name: Accept remaining SDK licenses
+        run: yes | sdkmanager --licenses || true
+
+      - name: Install Android SDK 35
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Extract Android project ZIP
+      - name: Extract project ZIP
         run: |
           mkdir -p /tmp/screenjp-source
-
           ZIP_FILE=$(find "$GITHUB_WORKSPACE" -maxdepth 2 -name "*.zip" | head -n 1)
 
           if [ -z "$ZIP_FILE" ]; then
-            echo "No project ZIP found!"
+            echo "No ZIP found!"
             exit 1
           fi
 
-          echo "Found ZIP: $ZIP_FILE"
           unzip -q "$ZIP_FILE" -d /tmp/screenjp-source
 
-          PROJECT_DIR=$(dirname "$(find /tmp/screenjp-source -name settings.gradle -o -name settings.gradle.kts | head -n 1)")
+          SETTINGS=$(find /tmp/screenjp-source -name settings.gradle -o -name settings.gradle.kts | head -n 1)
 
-          if [ -z "$PROJECT_DIR" ] || [ "$PROJECT_DIR" = "." ]; then
-            echo "Could not find Android Gradle project!"
+          if [ -z "$SETTINGS" ]; then
+            echo "Gradle settings file not found!"
             exit 1
           fi
 
-          echo "Project found at: $PROJECT_DIR"
+          PROJECT_DIR=$(dirname "$SETTINGS")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project: $PROJECT_DIR"
 
       - name: Build APK
         run: |
@@ -66,4 +73,3 @@ jobs:
           name: ScreenJP-APK
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
           retention-days: 14
-          
